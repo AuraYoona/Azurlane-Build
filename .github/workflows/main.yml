@@ -1,64 +1,108 @@
 name: APK AzurLane JMBQ Build Work
+
 on:
   workflow_dispatch:
     inputs:
       server_name:
-        description: '区服名称-必须（必须是英文字母！例如 Bilibili，台服和外服请使用XAPK AzurLane JMBQ Build Work）'
+        description: '区服名称（英文字母/数字，例如 Bilibili；TW/EN/JP/KR 请使用 XAPK 工作流）'
         required: true
         type: string
         default: ''
       download_url:
-        description: 'APK下载链接（只能填入直链，最好使用国外云盘的直链，例如Google云盘）'
-        required: true
+        description: 'APK 下载直链（仅 APK 模式需要，必须是 http(s) 直链）'
+        required: false
         type: string
         default: ''
+      use_latest_mod:
+        description: '从 JMBQ01 下载最新 MOD（默认使用仓库内置的 3.4.0 备份）'
+        required: false
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+        default: 'false'
+      publish:
+        description: '是否发布到 Releases（首次验证建议选 false，只在 Actions 里保留构建产物）'
+        required: false
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+        default: 'true'
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    concurrency:
+      group: apk-${{ github.event.inputs.server_name }}
+      cancel-in-progress: false
     permissions:
       contents: write
+    env:
+      SERVER_NAME: ${{ github.event.inputs.server_name }}
+      DOWNLOAD_URL: ${{ github.event.inputs.download_url }}
+      USE_LATEST_MOD: ${{ github.event.inputs.use_latest_mod }}
+      PUBLISH: ${{ github.event.inputs.publish }}
+      EXPECTED_BUILD_TYPE: APK
+      BUILD_TOOLS_VERSION: "35.0.0"
 
     steps:
-      # 步骤1：检出仓库代码
       - name: Checkout code
         uses: actions/checkout@v4
-      
-      # 步骤2：设置 Java JDK
+        with:
+          persist-credentials: false
+
       - name: Setup Java JDK
         uses: actions/setup-java@v4
         with:
-          java-version: "18"
-          distribution: "adopt"
+          java-version: "21"
+          distribution: "temurin"
 
-      # 步骤3：设置 Android SDK
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      # 步骤4：安装 build-tools
-      - name: Install build-tools
+      - name: Install build-tools and runtime dependencies
         run: |
-          yes | sdkmanager --install "build-tools;35.0.0"
-      
-      # 步骤5：执行构建流程
+          yes | sdkmanager --install "build-tools;${BUILD_TOOLS_VERSION}"
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full jq
+
       - name: Build APK
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           chmod +x merge_build.sh
-          ./merge_build.sh "${{ github.event.inputs.server_name }}" "${{ github.event.inputs.download_url }}"
+          ./merge_build.sh "$SERVER_NAME" "$DOWNLOAD_URL"
 
-      # 步骤6: 动态拼接 Release 简介
       - name: Generate Release Notes
         run: |
           cp RELEASE_NOTES.md current_release.md
-          
-          echo "" >> current_release.md
-      
-      # 步骤7：创建 Release 并上传所有分卷文件
+          {
+            echo ""
+            echo "### 构建信息 / Build Info"
+            echo "- 区服 / Server: ${SERVER_NAME}"
+            echo "- 游戏版本 / Game version: ${VERSION} (versionCode ${VERSION_CODE})"
+            echo "- MOD 版本 / MOD version: ${JMBQ_VERSION}"
+            echo "- 构建时间 / Built at: $(date -u +'%Y-%m-%d %H:%M UTC')"
+          } >> current_release.md
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: "APK-${{ env.SERVER_NAME }}-${{ env.VERSION }}"
+          path: "*.7z.*"
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Release and Upload Assets
+        if: env.PUBLISH == 'true'
         uses: ncipollo/release-action@v1
         with:
           tag: "${{ env.JMBQ_VERSION }}-APK"
           name: "AzurLane JMBQ ${{ env.JMBQ_VERSION }} Build APK"
-          artifacts: "${{ github.event.inputs.server_name }}-V.${{ env.VERSION }}.7z.*"
+          artifacts: "${{ env.SERVER_NAME }}-V.${{ env.VERSION }}.7z.*"
           allowUpdates: true
+          replacesArtifacts: true
+          artifactErrorsFailBuild: true
           bodyFile: "current_release.md"

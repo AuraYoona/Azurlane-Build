@@ -2,20 +2,20 @@
   <img src="https://count.getloli.com/@azurlanejmbq?name=azurlanejmbq&theme=moebooru&padding=7&offset=0&align=top&scale=1&pixelated=1&darkmode=auto" alt="访问计数" />
   <h3 align="center">Azurlane Build</h3>
 
-  ![forks](https://img.shields.io/github/forks/Chtholly344/Azurlane-Build.svg?style=flat&label=分支数)
-  ![stars](https://img.shields.io/github/stars/Chtholly344/Azurlane-Build?style=flat&label=星标数)
-  ![issues](https://img.shields.io/github/issues/Chtholly344/Azurlane-Build)
+  ![forks](https://img.shields.io/github/forks/AuraYoona/Azurlane-Build.svg?style=flat&label=分支数)
+  ![stars](https://img.shields.io/github/stars/AuraYoona/Azurlane-Build?style=flat&label=星标数)
   <p align="center">
     使用Github Workflow自动构建对应区服的APK/XAPK
     <br />
     <br />
-    <a>发现问题？提交</a>
-    <a href="https://github.com/Chtholly344/Azurlane-Build/issues">Issue</a>
+    <a href="MAINTAINING.md">维护说明</a>
   </p>
 
 </div>
 
 ---
+
+> **本仓库为个人维护 fork**：构建方式、固定版本与日常维护流程见 [MAINTAINING.md](MAINTAINING.md)。当前重点维护 **EN / JP / TW 的 XAPK 构建**。
 
 ## ⚠️ 重要提示
 
@@ -24,7 +24,7 @@
 本项目仅用于学习和研究，请在遵守相关法律法规的前提下使用本项目，若您违规使用使用本项目，那么所导致的一切后果将由您本人承担。
 
 - **风险警告**：使用mod可能涉及未知风险，如果您坚持使用，那么您将承担可能会造成的任何后果，包括但不限于您的游戏账号被封禁
-- **登录问题**：重新打包的APK签名与官方版本不同，可能导致第三方授权登录失败。请优先使用二维码或验证码登录。或使用此[方案](https://github.com/JMBQ/azurlane/issues/155#issue-3786864655)解决
+- **登录问题**：重新打包的APK签名与官方版本不同，可能导致第三方授权登录失败。请优先使用二维码或验证码登录；原 JMBQ 账号已注销，旧教程链接已失效。
 
 ---
 

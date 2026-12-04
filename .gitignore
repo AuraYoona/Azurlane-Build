@@ -1,2 +1,13 @@
 *.keystore
 *.apk
+*.xapk
+*.7z
+*.7z.*
+
+# 构建过程产物
+DECODE_Output/
+JMBQ/
+apktool.jar
+apkeep
+MOD_MENU.archive
+current_release.md
