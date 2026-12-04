@@ -15,6 +15,7 @@ cd "${SCRIPT_DIR}" || { echo "错误: 无法进入脚本目录"; exit 1; }
 DOWNLOAD_DIR="."
 GAME_SERVER="${1:-}"
 APK_URL="${2:-}"
+XAPK_URL="${3:-}"
 BUILD_TYPE="APK"
 GAME_BUNDLE_ID=""
 PACKAGE_NAME=""
@@ -26,8 +27,12 @@ XAPK_LAYOUT=""
 BASE_REL_PATH=""
 
 # 固定工具版本（升级前请先在测试分支完整回归）
-APKTOOL_VERSION="v2.12.1"
-APKTOOL_SHA256="66cf4524a4a45a7f56567d08b2c9b6ec237bcdd78cee69fd4a59c8a0243aeafa"
+# TW 固定 2.12.1（新版反编译其 AndroidManifest 会报错）；
+# 其它区服沿用上游最后成功构建（2026-09-22）时的 3.0.3。
+APKTOOL_VERSION_TW="v2.12.1"
+APKTOOL_SHA256_TW="66cf4524a4a45a7f56567d08b2c9b6ec237bcdd78cee69fd4a59c8a0243aeafa"
+APKTOOL_VERSION_DEFAULT="v3.0.3"
+APKTOOL_SHA256_DEFAULT="dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423"
 APKEEP_VERSION="1.0.0"
 APKEEP_ASSET="apkeep-x86_64-unknown-linux-gnu"
 APKEEP_SHA256="a23579a3ba366d25a6d69848189b983d65662f4ecf4b9e11e16510811659de4e"
@@ -49,7 +54,16 @@ if [ -n "${GITHUB_TOKEN:-}" ]; then
     GH_API_ARGS=(-H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Accept: application/vnd.github+json")
 fi
 
-die()  { echo "错误: $*" >&2; exit 1; }
+CURRENT_STAGE="初始化"
+DIED=0
+stage() {
+    CURRENT_STAGE="$*"
+    echo "::notice::阶段: $*"
+    echo "=== 阶段: $* ==="
+}
+trap 'rc=$?; if [ "${rc}" -ne 0 ] && [ "${DIED}" != "1" ]; then echo "::error::构建在阶段 [${CURRENT_STAGE}] 失败，退出码 ${rc}"; fi' EXIT
+
+die()  { DIED=1; echo "::error::[${CURRENT_STAGE}] $*"; echo "错误: $*" >&2; exit 1; }
 set_env() { if [ -n "${GITHUB_ENV:-}" ]; then echo "$1=$2" >> "${GITHUB_ENV}"; fi; }
 sha256_of() { sha256sum "$1" | awk '{print $1}'; }
 gh_api() { curl "${CURL_OPTS[@]}" "${GH_API_ARGS[@]}" "$1"; }
@@ -115,6 +129,10 @@ CHECK_PARAM() {
             ;;
     esac
 
+    if [ -n "${XAPK_URL}" ] && ! [[ "${XAPK_URL}" =~ ^https?://[^[:space:]]+$ ]]; then
+        die "XAPK 直链必须是 http(s) 地址，且不能包含空白字符"
+    fi
+
     if [ -n "${EXPECTED_BUILD_TYPE:-}" ] && [ "${EXPECTED_BUILD_TYPE}" != "${BUILD_TYPE}" ]; then
         die "当前工作流是 ${EXPECTED_BUILD_TYPE} 模式，但参数会走 ${BUILD_TYPE} 流程。请使用对应的 workflow。"
     fi
@@ -147,9 +165,17 @@ CLEAN_WORKSPACE() {
     fi
 }
 
-# 下载并校验 apktool（全区服固定 v2.12.1）
+# 下载并校验 apktool（TW 用 2.12.1，其它区服用 3.0.3）
 DOWNLOAD_APKTOOL() {
     local FILENAME="apktool.jar"
+    local APKTOOL_VERSION APKTOOL_SHA256
+    if [ "${GAME_SERVER}" = "TW" ]; then
+        APKTOOL_VERSION="${APKTOOL_VERSION_TW}"
+        APKTOOL_SHA256="${APKTOOL_SHA256_TW}"
+    else
+        APKTOOL_VERSION="${APKTOOL_VERSION_DEFAULT}"
+        APKTOOL_SHA256="${APKTOOL_SHA256_DEFAULT}"
+    fi
     local URL="https://github.com/iBotPeaches/Apktool/releases/download/${APKTOOL_VERSION}/apktool_${APKTOOL_VERSION#v}.jar"
 
     echo "正在下载 Apktool ${APKTOOL_VERSION}..."
@@ -157,7 +183,7 @@ DOWNLOAD_APKTOOL() {
     local ACTUAL
     ACTUAL=$(sha256_of "${DOWNLOAD_DIR}/${FILENAME}")
     [ "${ACTUAL}" = "${APKTOOL_SHA256}" ] || die "Apktool 校验失败: 期望 ${APKTOOL_SHA256}，实际 ${ACTUAL}"
-    echo "Apktool 下载并校验成功"
+    echo "Apktool ${APKTOOL_VERSION} 下载并校验成功"
 }
 
 # 下载并校验 apkeep（固定 1.0.0，新版本默认走 Google Play 需要鉴权）
@@ -233,8 +259,13 @@ DOWNLOAD_MOD_MENU() {
 # 下载APK（根据构建类型执行不同的下载逻辑）
 DOWNLOAD_APK() {
     if [ "${BUILD_TYPE}" = "XAPK" ]; then
-        echo "正在使用 apkeep 下载 XAPK..."
-        "${DOWNLOAD_DIR}/apkeep" -a "${GAME_BUNDLE_ID}" "${DOWNLOAD_DIR}/" || die "XAPK 下载失败"
+        if [ -n "${XAPK_URL}" ]; then
+            echo "使用提供的 XAPK 直链下载..."
+            curl "${CURL_OPTS[@]}" -o "${DOWNLOAD_DIR}/${GAME_BUNDLE_ID}.xapk" -- "${XAPK_URL}" || die "XAPK 直链下载失败"
+        else
+            echo "正在使用 apkeep 下载 XAPK..."
+            "${DOWNLOAD_DIR}/apkeep" -a "${GAME_BUNDLE_ID}" "${DOWNLOAD_DIR}/" || die "XAPK 下载失败"
+        fi
         echo "当前目录内文件列表:"
         ls -la "${DOWNLOAD_DIR}"
 
@@ -620,6 +651,8 @@ EOF
 # 主执行函数
 main() {
     PRINT_LOGO
+
+    stage "检查参数与环境"
     CHECK_PARAM
     CHECK_PREREQS
 
@@ -629,36 +662,40 @@ main() {
 
     CLEAN_WORKSPACE
 
+    stage "下载工具与 MOD 补丁"
     DOWNLOAD_APKTOOL
-    DOWNLOAD_MOD_MENU
-
     if [ "${BUILD_TYPE}" = "XAPK" ]; then
         DOWNLOAD_APKEEP
     fi
+    DOWNLOAD_MOD_MENU
 
+    stage "下载游戏包"
     DOWNLOAD_APK
     VERIFY_APK
     GET_GAME_VERSION
 
+    stage "反编译游戏 APK"
     DECODE_APK
     DELETE_ORIGINAL_APK
 
+    stage "注入 MOD 与 MT provider"
     PATCH_APK
     INJECT_MT_PROVIDER || die "MT 文件提供器注入失败"
 
+    stage "重建与校验"
     BUILD_APK
-
     VERIFY_DEX_CLASS "$(base_apk_path)" "Lcom/android/support/Main;" || die "构建产物中未找到 MOD 主类，MOD 注入失败"
     VERIFY_DEX_CLASS "$(base_apk_path)" "Lbin/mt/file/content/MTDataFilesProvider;" || die "构建产物中未找到 MT provider 类，注入失败"
 
+    stage "签名与重打包"
     OPTIMIZE_AND_SIGN_APK
-
     if [ "${BUILD_TYPE}" = "XAPK" ]; then
         REPACK_XAPK
     else
         RENAME_APK
     fi
 
+    stage "生成 7z 分卷"
     CREATE_SPLIT_ARCHIVES
     set_env BUILD_TYPE "${BUILD_TYPE}"
     echo "构建完成！构建类型: ${BUILD_TYPE}, 游戏版本: ${GAME_VERSION}, MOD版本: ${MOD_VERSION}"

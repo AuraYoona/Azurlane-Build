@@ -27,6 +27,11 @@ on:
           - 'true'
           - 'false'
         default: 'true'
+      xapk_url:
+        description: '可选：XAPK 直链（留空则用 apkeep 从 APKPure 下载；APKPure 异常时用这个入口）'
+        required: false
+        type: string
+        default: ''
 
 jobs:
   build:
@@ -41,6 +46,7 @@ jobs:
       REGION: ${{ github.event.inputs.region }}
       USE_LATEST_MOD: ${{ github.event.inputs.use_latest_mod }}
       PUBLISH: ${{ github.event.inputs.publish }}
+      XAPK_URL: ${{ github.event.inputs.xapk_url }}
       EXPECTED_BUILD_TYPE: XAPK
       BUILD_TOOLS_VERSION: "35.0.0"
 
@@ -70,7 +76,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           chmod +x merge_build.sh
-          ./merge_build.sh "$REGION"
+          ./merge_build.sh "$REGION" "" "$XAPK_URL"
 
       - name: Generate Release Notes
         run: |

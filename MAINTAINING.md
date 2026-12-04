@@ -13,8 +13,9 @@
 1. 进入 **Actions → XAPK AzurLane JMBQ Build Work → Run workflow**。
 2. 选择区服：`EN` / `JP` / `TW`（KR 已知启动无响应，已不提供）。
 3. `use_latest_mod` 保持 `false` 时使用仓库内置的 MOD 3.4.0 备份；只有确认上游出了新 MOD 时才选 `true`。
-4. `publish` 首次验证建议选 `false`：只构建并保留 Actions 产物，不创建 Release。确认安装启动正常后再选 `true` 正式发布。
-5. 构建完成后，分卷文件会发布到本仓库的 Releases（tag 形如 `3.4.0-XAPK`），同时在 Actions 页面保留 7 天的构建产物。
+4. `xapk_url` 可留空（默认用 apkeep 从 APKPure 下载）；APKPure 抽风时，把 XAPK 上传到网盘并填直链即可绕过 apkeep。
+5. `publish` 首次验证建议选 `false`：只构建并保留 Actions 产物，不创建 Release。确认安装启动正常后再选 `true` 正式发布。
+6. 构建完成后，分卷文件会发布到本仓库的 Releases（tag 形如 `3.4.0-XAPK`），同时在 Actions 页面保留 7 天的构建产物。
 
 APK 渠道服使用另一个工作流 `APK AzurLane JMBQ Build Work`，需要自己提供安装包 http(s) 直链。
 
@@ -22,7 +23,7 @@ APK 渠道服使用另一个工作流 `APK AzurLane JMBQ Build Work`，需要自
 
 | 组件 | 固定版本 | 说明 |
 | --- | --- | --- |
-| Apktool | v2.12.1 | 全区服统一；TW 曾因新版反编译 AndroidManifest 报错而需要此版本 |
+| Apktool | TW：v2.12.1；EN/JP：v3.0.3 | TW 固定旧版规避 AndroidManifest 报错；EN/JP 沿用上游最后成功构建的版本 |
 | apkeep | 1.0.0 | 新版本默认走 Google Play，需要鉴权，不能直接替换 |
 | Android build-tools | 35.0.0 | 工作流显式安装 |
 | JDK | 21 (temurin) | 工作流显式安装 |
