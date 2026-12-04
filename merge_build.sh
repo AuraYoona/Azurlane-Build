@@ -303,6 +303,14 @@ DOWNLOAD_APK() {
     fi
 }
 
+# 删除原始 XAPK 归档（保留解包目录，供最后重新打包）
+DELETE_ORIGINAL_XAPK() {
+    if [ "${BUILD_TYPE}" = "XAPK" ] && [ -f "${DOWNLOAD_DIR}/${GAME_BUNDLE_ID}.xapk" ]; then
+        echo "删除原始 XAPK 归档以释放磁盘（保留解包目录）..."
+        rm -f "${DOWNLOAD_DIR}/${GAME_BUNDLE_ID}.xapk"
+    fi
+}
+
 # 验证APK
 VERIFY_APK() {
     local APK_TO_VERIFY
@@ -527,7 +535,11 @@ SIGN_ONE_APK() {
     [ -f "${PRIVATE_KEY}" ] && [ -f "${CERTIFICATE}" ] || die "找不到签名密钥 key/testkey.*"
 
     echo "正在优化 ${INPUT_APK} ..."
-    zipalign -p -f 4 "${INPUT_APK}" "${UNSIGNED_APK}" || die "zipalign 失败: ${INPUT_APK}"
+    local ZIPALIGN_LOG
+    if ! ZIPALIGN_LOG=$(zipalign -f 4 "${INPUT_APK}" "${UNSIGNED_APK}" 2>&1); then
+        printf '%s\n' "${ZIPALIGN_LOG}" >&2
+        die "zipalign 失败: ${INPUT_APK} ($(printf '%s' "${ZIPALIGN_LOG}" | tail -n 3 | tr '\n' ' '))"
+    fi
     apksigner sign --key "${PRIVATE_KEY}" --cert "${CERTIFICATE}" "${UNSIGNED_APK}" || die "apksigner 签名失败: ${INPUT_APK}"
 
     local CERT_INFO
@@ -671,6 +683,7 @@ main() {
 
     stage "下载游戏包"
     DOWNLOAD_APK
+    DELETE_ORIGINAL_XAPK
     VERIFY_APK
     GET_GAME_VERSION
 
@@ -688,6 +701,9 @@ main() {
     VERIFY_DEX_CLASS "$(base_apk_path)" "Lbin/mt/file/content/MTDataFilesProvider;" || die "构建产物中未找到 MT provider 类，注入失败"
 
     stage "签名与重打包"
+    echo "清理反编译目录以释放磁盘（重建产物已生成，不再需要）..."
+    rm -rf "${DOWNLOAD_DIR}/DECODE_Output"
+    df -h "${DOWNLOAD_DIR}" | tail -n 1 || true
     OPTIMIZE_AND_SIGN_APK
     if [ "${BUILD_TYPE}" = "XAPK" ]; then
         REPACK_XAPK
